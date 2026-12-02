@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -30,15 +31,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FormatListBulleted
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -65,6 +70,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
@@ -83,6 +89,7 @@ import com.simplelists.app.R
 import com.simplelists.app.data.db.ItemWithTags
 import com.simplelists.app.data.db.TabEntity
 import com.simplelists.app.data.db.TagEntity
+import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 import java.time.Instant
@@ -91,6 +98,26 @@ import java.time.format.DateTimeFormatter
 
 private val dateFormat = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 private val whitespaceRegex = Regex("""\s+""")
+
+private enum class ListSort(val label: String) {
+    None("Orden original"),
+    NameAsc("Nombre ascendente"),
+    NameDesc("Nombre descendente"),
+    DateAsc("Fecha ascendente"),
+    DateDesc("Fecha descendente")
+}
+
+private fun applySort(items: List<ItemWithTags>, sort: ListSort): List<ItemWithTags> = when (sort) {
+    ListSort.None -> items
+    ListSort.NameAsc -> items.sortedWith(
+        compareBy(String.CASE_INSENSITIVE_ORDER) { it.item.name }
+    )
+    ListSort.NameDesc -> items.sortedWith(
+        compareByDescending(String.CASE_INSENSITIVE_ORDER) { it.item.name }
+    )
+    ListSort.DateAsc -> items.sortedBy { it.item.createdAt }
+    ListSort.DateDesc -> items.sortedByDescending { it.item.createdAt }
+}
 
 private fun singleLine(value: String): String = value.trim().replace(whitespaceRegex, " ")
 
@@ -104,6 +131,13 @@ private fun formatListForClipboard(items: List<ItemWithTags>): String =
 private fun copyTextToClipboard(context: Context, text: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     clipboard.setPrimaryClip(ClipData.newPlainText("SimpleLists", text))
+}
+
+private fun readClipboardText(context: Context): String {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    val clip = clipboard.primaryClip ?: return ""
+    if (clip.itemCount == 0) return ""
+    return clip.getItemAt(0).coerceToText(context).toString()
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -134,28 +168,40 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
     var deleteTabTarget by remember { mutableStateOf<TabEntity?>(null) }
     var editingItem by remember { mutableStateOf<ItemWithTags?>(null) }
     var showNewItemDialog by rememberSaveable { mutableStateOf(false) }
+    var scrollMenuExpanded by remember { mutableStateOf(false) }
+    var sortMenuExpanded by remember { mutableStateOf(false) }
+    var sortMode by remember { mutableStateOf(ListSort.None) }
 
+    val listState = rememberLazyListState()
+    val coroutineScope = rememberCoroutineScope()
     val displayList = remember { SnapshotStateList<ItemWithTags>() }
     var dragging by remember { mutableStateOf(false) }
     // Re-sincroniza cuando llegan datos nuevos O cuando termina un arrastre,
     // de modo que ninguna emisión quede "salteada" para siempre.
-    LaunchedEffect(items, dragging) {
+    LaunchedEffect(items, dragging, sortMode) {
         if (!dragging) {
             displayList.clear()
-            displayList.addAll(items)
+            displayList.addAll(applySort(items, sortMode))
         }
+    }
+    LaunchedEffect(selectedTabId) {
+        sortMode = ListSort.None
     }
     // Si un arrastre se cancela de forma anómala (app a segundo plano, notificación, etc.),
     // onDragStopped podría no ejecutarse; al volver al primer plano desbloqueamos por las dudas.
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) dragging = false
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                dragging = false
+                sortMode = ListSort.None
+            }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val filtersActive = filterTags.isNotEmpty() || searchQuery.isNotBlank()
+    val sortActive = sortMode != ListSort.None
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -163,12 +209,92 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
             TopAppBar(
                 title = { Text(stringResource(R.string.app_name)) },
                 actions = {
+                    if (displayList.isNotEmpty()) {
+                        Box {
+                            IconButton(onClick = { sortMenuExpanded = true }) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.Sort,
+                                    contentDescription = "Ordenar lista"
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = sortMenuExpanded,
+                                onDismissRequest = { sortMenuExpanded = false }
+                            ) {
+                                ListSort.entries.forEach { option ->
+                                    DropdownMenuItem(
+                                        text = { Text(option.label) },
+                                        trailingIcon = {
+                                            if (sortMode == option) {
+                                                Icon(
+                                                    Icons.Rounded.Check,
+                                                    contentDescription = null
+                                                )
+                                            }
+                                        },
+                                        onClick = {
+                                            sortMenuExpanded = false
+                                            sortMode = option
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                        Box {
+                            IconButton(onClick = { scrollMenuExpanded = true }) {
+                                Icon(
+                                    Icons.Rounded.SwapVert,
+                                    contentDescription = "Desplazarse al inicio o al final"
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = scrollMenuExpanded,
+                                onDismissRequest = { scrollMenuExpanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text("Ir al inicio") },
+                                    onClick = {
+                                        scrollMenuExpanded = false
+                                        coroutineScope.launch { listState.scrollToItem(0) }
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Ir al final") },
+                                    onClick = {
+                                        scrollMenuExpanded = false
+                                        val lastIndex = displayList.lastIndex
+                                        if (lastIndex >= 0) {
+                                            coroutineScope.launch {
+                                                listState.scrollToItem(lastIndex)
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
                     IconButton(
                         onClick = {
-                            copyTextToClipboard(context, formatListForClipboard(items))
+                            val clipboardText = readClipboardText(context)
+                            if (clipboardText.isBlank()) {
+                                vm.showMessage("El portapapeles está vacío")
+                            } else {
+                                vm.importItems(clipboardText)
+                            }
+                        },
+                        enabled = selectedTabId != null
+                    ) {
+                        Icon(
+                            Icons.Rounded.ContentPaste,
+                            contentDescription = "Importar desde el portapapeles"
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            copyTextToClipboard(context, formatListForClipboard(displayList))
                             vm.showMessage("Lista copiada al portapapeles")
                         },
-                        enabled = items.isNotEmpty()
+                        enabled = displayList.isNotEmpty()
                     ) {
                         Icon(
                             Icons.Rounded.ContentCopy,
@@ -229,14 +355,27 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
                 )
             }
 
+            AnimatedVisibility(visible = sortActive) {
+                Text(
+                    text = "Orden efímero activo: arrastre deshabilitado; se restablece al cambiar de lista o salir",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
+
             ItemsList(
                 hasTabs = tabs.isNotEmpty(),
                 filtersActive = filtersActive,
+                sortActive = sortActive,
                 displayList = displayList,
+                listState = listState,
                 onStartDrag = { dragging = true },
                 onStopDrag = {
                     dragging = false
-                    vm.persistOrder(displayList.map { it.item.id })
+                    if (!sortActive) {
+                        vm.persistOrder(displayList.map { it.item.id })
+                    }
                 },
                 onItemClick = { editingItem = it }
             )
@@ -516,7 +655,9 @@ private fun FilterRow(
 private fun ItemsList(
     hasTabs: Boolean,
     filtersActive: Boolean,
+    sortActive: Boolean,
     displayList: SnapshotStateList<ItemWithTags>,
+    listState: LazyListState,
     onStartDrag: () -> Unit,
     onStopDrag: () -> Unit,
     onItemClick: (ItemWithTags) -> Unit
@@ -538,15 +679,19 @@ private fun ItemsList(
         )
 
         else -> {
-            val lazyListState = rememberLazyListState()
-            val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
-                if (!filtersActive && from.index < displayList.size && to.index < displayList.size) {
+            val reorderableState = rememberReorderableLazyListState(listState) { from, to ->
+                if (
+                    !filtersActive &&
+                    !sortActive &&
+                    from.index < displayList.size &&
+                    to.index < displayList.size
+                ) {
                     displayList.add(to.index, displayList.removeAt(from.index))
                 }
             }
 
             LazyColumn(
-                state = lazyListState,
+                state = listState,
                 contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -576,7 +721,7 @@ private fun ItemsList(
                                 ) {
                                     ItemContent(row)
                                 }
-                                val dragModifier = if (filtersActive) Modifier
+                                val dragModifier = if (filtersActive || sortActive) Modifier
                                 else Modifier.draggableHandle(
                                     onDragStarted = { onStartDrag() },
                                     onDragStopped = { onStopDrag() }

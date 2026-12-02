@@ -20,6 +20,49 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+private data class ParsedListItem(val name: String, val description: String)
+
+private fun parseClipboardLine(line: String): ParsedListItem? {
+    val text = line.trim()
+    if (text.isEmpty()) return null
+    val descriptionStart = descriptionStartIndex(text)
+    if (descriptionStart != null) {
+        val name = text.substring(0, descriptionStart).trim()
+        val description = text.substring(descriptionStart + 2, text.lastIndex).trim()
+        if (name.isNotEmpty()) return ParsedListItem(name, description)
+    }
+    return ParsedListItem(text, "")
+}
+
+private fun descriptionStartIndex(text: String): Int? {
+    if (!text.endsWith(")")) return null
+    var depth = 0
+    for (index in text.lastIndex downTo 0) {
+        when (text[index]) {
+            ')' -> depth++
+            '(' -> {
+                depth--
+                if (depth == 0) {
+                    return if (index > 0 && text[index - 1] == ' ') index - 1 else null
+                }
+            }
+        }
+    }
+    return null
+}
+
+private fun buildImportMessage(imported: Int, skipped: Int): String {
+    val importedText = when (imported) {
+        0 -> "No se importaron ítems"
+        1 -> "1 ítem importado"
+        else -> "$imported ítems importados"
+    }
+    if (skipped == 0) return importedText
+    val skippedText = if (skipped == 1) "1 omitido por duplicado"
+    else "$skipped omitidos por duplicado"
+    return "$importedText, $skippedText"
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class ListsViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -48,6 +91,50 @@ class ListsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun showMessage(text: String) {
         _message.value = text
+    }
+
+    fun importItems(text: String) = viewModelScope.launch {
+        val tabId = selectedTabId.value
+        if (tabId == null) {
+            _message.value = "No hay una lista seleccionada"
+            return@launch
+        }
+        val parsedItems = text.lineSequence()
+            .mapNotNull { parseClipboardLine(it) }
+            .toList()
+        if (parsedItems.isEmpty()) {
+            _message.value = "No hay ítems válidos para importar"
+            return@launch
+        }
+        val (imported, skipped) = db.withTransaction {
+            var importedCount = 0
+            var skippedCount = 0
+            var position = db.itemDao().nextPosition(tabId) ?: 0
+            parsedItems.forEach { parsed ->
+                val duplicate = db.itemDao().findIdByName(
+                    tabId = tabId,
+                    name = parsed.name,
+                    excludeId = -1L
+                )
+                if (duplicate != null) {
+                    skippedCount++
+                } else {
+                    db.itemDao().insert(
+                        ItemEntity(
+                            tabId = tabId,
+                            name = parsed.name,
+                            description = parsed.description,
+                            createdAt = System.currentTimeMillis(),
+                            position = position
+                        )
+                    )
+                    position++
+                    importedCount++
+                }
+            }
+            importedCount to skippedCount
+        }
+        _message.value = buildImportMessage(imported, skipped)
     }
 
     fun setSearchQuery(query: String) {

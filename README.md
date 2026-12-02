@@ -10,6 +10,9 @@ Android app for managing tabbed lists: each tab is an independent list of items 
 - 🚫 **No duplicate item names** within the same tab (case-insensitive)
 - 🔢 **Item counter** badge on every tab
 - 📋 **Copy current list** to the clipboard, one item per line, with descriptions in parentheses when present
+- 📥 **Import from clipboard** into the current list using the same one-item-per-line format (duplicates are skipped)
+- ⏫ **Jump to the beginning or end** of the current list from the top bar
+- 🔀 **Ephemeral sorting** by name or creation date, ascending or descending; the saved drag-and-drop order is restored when switching lists or leaving the app
 - ↔️ **Drag & drop reordering** within each list
 - 🏷️ **User-defined tags** managed from Settings, with multi-tag filtering inside each list
 - 💾 **Full backup**: export and import the database as a `.db` file through the system file picker (no storage permissions required)
