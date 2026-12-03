@@ -4,9 +4,12 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
+import com.simplelists.app.LanguageManager
+import com.simplelists.app.R
 import com.simplelists.app.data.db.DbProvider
 import com.simplelists.app.data.db.ItemEntity
 import com.simplelists.app.data.db.ItemWithTags
+import com.simplelists.app.data.db.ListTypeEntity
 import com.simplelists.app.data.db.TabEntity
 import com.simplelists.app.data.db.TagEntity
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -51,18 +54,6 @@ private fun descriptionStartIndex(text: String): Int? {
     return null
 }
 
-private fun buildImportMessage(imported: Int, skipped: Int): String {
-    val importedText = when (imported) {
-        0 -> "No se importaron ítems"
-        1 -> "1 ítem importado"
-        else -> "$imported ítems importados"
-    }
-    if (skipped == 0) return importedText
-    val skippedText = if (skipped == 1) "1 omitido por duplicado"
-    else "$skipped omitidos por duplicado"
-    return "$importedText, $skippedText"
-}
-
 @OptIn(ExperimentalCoroutinesApi::class)
 class ListsViewModel(app: Application) : AndroidViewModel(app) {
 
@@ -71,7 +62,17 @@ class ListsViewModel(app: Application) : AndroidViewModel(app) {
     val tabs: StateFlow<List<TabEntity>> = db.tabDao().observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val showPrivateTabs = MutableStateFlow(false)
+
+    val visibleTabs: StateFlow<List<TabEntity>> =
+        combine(tabs, showPrivateTabs) { list, showPrivate ->
+            if (showPrivate) list else list.filterNot { it.isPrivate }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val allTags: StateFlow<List<TagEntity>> = db.tagDao().observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val listTypes: StateFlow<List<ListTypeEntity>> = db.listTypeDao().observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val selectedTabId = MutableStateFlow<Long?>(null)
@@ -96,14 +97,14 @@ class ListsViewModel(app: Application) : AndroidViewModel(app) {
     fun importItems(text: String) = viewModelScope.launch {
         val tabId = selectedTabId.value
         if (tabId == null) {
-            _message.value = "No hay una lista seleccionada"
+            _message.value = localizedString(R.string.no_list_selected)
             return@launch
         }
         val parsedItems = text.lineSequence()
             .mapNotNull { parseClipboardLine(it) }
             .toList()
         if (parsedItems.isEmpty()) {
-            _message.value = "No hay ítems válidos para importar"
+            _message.value = localizedString(R.string.no_valid_items)
             return@launch
         }
         val (imported, skipped) = db.withTransaction {
@@ -143,9 +144,12 @@ class ListsViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         viewModelScope.launch {
-            db.tabDao().observeAll().collect { list ->
-                if (selectedTabId.value == null || list.none { it.id == selectedTabId.value }) {
-                    selectedTabId.value = list.firstOrNull()?.id
+            combine(db.tabDao().observeAll(), showPrivateTabs) { list, showPrivate ->
+                list to showPrivate
+            }.collect { (list, showPrivate) ->
+                val visible = if (showPrivate) list else list.filterNot { it.isPrivate }
+                if (selectedTabId.value == null || visible.none { it.id == selectedTabId.value }) {
+                    selectedTabId.value = visible.firstOrNull()?.id
                 }
             }
         }
@@ -187,22 +191,38 @@ class ListsViewModel(app: Application) : AndroidViewModel(app) {
         searchQuery.value = ""
     }
 
-    fun addTab(name: String, type: ListType?) = viewModelScope.launch {
+    fun addTab(name: String, type: ListTypeEntity?, isPrivate: Boolean) = viewModelScope.launch {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return@launch
         val position = db.tabDao().nextPosition() ?: 0
         val newId = db.tabDao().insert(
-            TabEntity(name = trimmed, position = position, type = type?.name)
+            TabEntity(
+                name = trimmed,
+                position = position,
+                type = type?.name,
+                isPrivate = isPrivate
+            )
         )
-        selectedTabId.value = newId
-        selectedFilterTags.value = emptySet()
-        searchQuery.value = ""
+        if (!isPrivate || showPrivateTabs.value) {
+            selectedTabId.value = newId
+            selectedFilterTags.value = emptySet()
+            searchQuery.value = ""
+        }
     }
 
-    fun updateTab(tab: TabEntity, newName: String, type: ListType?) = viewModelScope.launch {
+    fun updateTab(
+        tab: TabEntity,
+        newName: String,
+        type: ListTypeEntity?,
+        isPrivate: Boolean
+    ) = viewModelScope.launch {
         val trimmed = newName.trim()
         if (trimmed.isEmpty()) return@launch
-        db.tabDao().update(tab.copy(name = trimmed, type = type?.name))
+        db.tabDao().update(tab.copy(name = trimmed, type = type?.name, isPrivate = isPrivate))
+    }
+
+    fun togglePrivateTabs() {
+        showPrivateTabs.value = !showPrivateTabs.value
     }
 
     fun deleteTab(tab: TabEntity) = viewModelScope.launch {
@@ -253,7 +273,10 @@ class ListsViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         if (conflict) {
-            _message.value = "Ya existe un ítem llamado \"$trimmedName\" en esta pestaña"
+            _message.value = localizedString(
+                R.string.duplicate_item,
+                trimmedName
+            )
         }
     }
 
@@ -267,5 +290,24 @@ class ListsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun persistOrder(orderedIds: List<Long>) = viewModelScope.launch {
         db.itemDao().saveOrder(orderedIds)
+    }
+
+    private fun localizedString(resId: Int, vararg formatArgs: Any): String =
+        LanguageManager.wrapContext(getApplication()).getString(resId, *formatArgs)
+
+    private fun buildImportMessage(imported: Int, skipped: Int): String {
+        val resources = LanguageManager.wrapContext(getApplication()).resources
+        val importedText = if (imported == 0) {
+            resources.getString(R.string.import_none)
+        } else {
+            resources.getQuantityString(R.plurals.imported_items, imported, imported)
+        }
+        if (skipped == 0) return importedText
+        val skippedText = resources.getQuantityString(
+            R.plurals.skipped_duplicates,
+            skipped,
+            skipped
+        )
+        return resources.getString(R.string.import_summary, importedText, skippedText)
     }
 }

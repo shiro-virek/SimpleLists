@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SimpleLists</string>
+
+    <string name="settings">Ajustes</string>
+    <string name="back">Volver</string>
+    <string name="cancel">Cancelar</string>
+    <string name="accept">Aceptar</string>
+    <string name="save">Guardar</string>
+    <string name="delete">Eliminar</string>
+    <string name="edit">Editar</string>
+    <string name="rename">Renombrar</string>
+    <string name="name">Nombre</string>
+    <string name="name_required">El nombre es obligatorio</string>
+    <string name="description_optional">Descripción (opcional)</string>
+    <string name="tags">Etiquetas</string>
+
+    <string name="sort_list">Ordenar lista</string>
+    <string name="sort_original">Orden original</string>
+    <string name="sort_name_asc">Nombre ascendente</string>
+    <string name="sort_name_desc">Nombre descendente</string>
+    <string name="sort_date_asc">Fecha ascendente</string>
+    <string name="sort_date_desc">Fecha descendente</string>
+    <string name="scroll_start_end">Desplazarse al inicio o al final</string>
+    <string name="jump_start">Ir al inicio</string>
+    <string name="jump_end">Ir al final</string>
+    <string name="clipboard_empty">El portapapeles está vacío</string>
+    <string name="import_clipboard">Importar desde el portapapeles</string>
+    <string name="copy_success">Lista copiada al portapapeles</string>
+    <string name="copy_list">Copiar lista</string>
+    <string name="item_fab">Ítem</string>
+    <string name="tab_type_hint">Tipo: %1$s · tocá un ítem para buscar, mantené presionado para editar</string>
+    <string name="drag_disabled_filter">Filtro activo: el arrastre está deshabilitado</string>
+    <string name="drag_disabled_sort">Orden efímero activo: arrastre deshabilitado; se restablece al cambiar de lista o salir</string>
+    <string name="search_open_failed">No se pudo abrir la búsqueda en %1$s</string>
+
+    <string name="new_tab">Nueva pestaña</string>
+    <string name="edit_tab">Editar pestaña</string>
+    <string name="delete_tab">Eliminar pestaña</string>
+    <string name="delete_tab_message">¿Eliminar &quot;%1$s&quot; y todos sus ítems? Esta acción no se puede deshacer.</string>
+    <string name="add_tab">Agregar pestaña</string>
+    <string name="edit_tabs">Editar pestañas</string>
+    <string name="move_tab">Mover pestaña</string>
+    <string name="tab_name">Nombre de la pestaña</string>
+    <string name="no_type">Sin tipo</string>
+    <string name="type_hint_selected">Al tocar un ítem se buscará en %1$s; mantené presionado para editar</string>
+    <string name="type_hint_none">Sin tipo: tocar un ítem lo edita</string>
+    <string name="private_label">Privada</string>
+    <string name="private_hint">Las listas privadas se pueden ocultar desde la barra superior</string>
+    <string name="hide_private">Ocultar listas privadas</string>
+    <string name="show_private">Mostrar listas privadas</string>
+
+    <string name="search_placeholder">Buscar en esta pestaña</string>
+    <string name="clear_search">Limpiar búsqueda</string>
+    <string name="clear">Limpiar</string>
+    <string name="empty_no_tabs_title">Creá una pestaña</string>
+    <string name="empty_no_tabs_subtitle">Usá el botón + para crear tu primera lista</string>
+    <string name="empty_no_results_title">Sin resultados</string>
+    <string name="empty_no_results_subtitle">Ningún ítem coincide con la búsqueda o los filtros</string>
+    <string name="empty_list_title">Lista vacía</string>
+    <string name="empty_list_subtitle">Tocá «Ítem» para agregar el primero</string>
+    <string name="move">Mover</string>
+    <string name="new_item">Nuevo ítem</string>
+    <string name="edit_item">Editar ítem</string>
+
+    <string name="backup_export_success">Backup exportado correctamente</string>
+    <string name="backup_export_error">Error al exportar el backup</string>
+    <string name="import_db_title">Importar base de datos</string>
+    <string name="import_db_message">Se reemplazará TODO el contenido actual por el del backup elegido. ¿Continuar?</string>
+    <string name="import_action">Importar</string>
+    <string name="database_imported">Base de datos importada</string>
+    <string name="invalid_database">El archivo no es una base de datos válida</string>
+    <string name="tags_description">Las etiquetas se definen acá y se asignan a los ítems.</string>
+    <string name="new_tag">Nueva etiqueta</string>
+    <string name="already_exists">Ya existe</string>
+    <string name="add_tag">Agregar etiqueta</string>
+    <string name="delete_tag">Eliminar etiqueta</string>
+    <string name="delete_tag_message">La etiqueta &quot;%1$s&quot; se quitará de todos los ítems que la usan.</string>
+    <string name="list_types">Tipos de lista</string>
+    <string name="list_types_description">Definen el destino de búsqueda de cada pestaña. Usá {query} donde va el nombre del ítem.</string>
+    <string name="add_type">Agregar tipo</string>
+    <string name="new_action">Nuevo</string>
+    <string name="no_list_types">No hay tipos de lista definidos.</string>
+    <string name="edit_list_type">Editar tipo de lista</string>
+    <string name="delete_list_type">Eliminar tipo de lista</string>
+    <string name="delete_list_type_message">Las pestañas que usan &quot;%1$s&quot; quedarán sin tipo. Los ítems no se eliminan.</string>
+    <string name="backup">Copia de seguridad</string>
+    <string name="backup_description">Exportá la base completa a un archivo .db o importala para restaurar.</string>
+    <string name="export">Exportar</string>
+    <string name="rename_tag">Renombrar etiqueta</string>
+    <string name="new_list_type">Nuevo tipo de lista</string>
+    <string name="search_url">URL de búsqueda</string>
+    <string name="query_hint">Usá {query} donde debe ir el nombre del ítem</string>
+
+    <string name="language">Idioma</string>
+    <string name="language_description">Elegí el idioma de la interfaz.</string>
+    <string name="english">English</string>
+    <string name="spanish">Español</string>
+
+    <string name="no_list_selected">No hay una lista seleccionada</string>
+    <string name="no_valid_items">No hay ítems válidos para importar</string>
+    <string name="duplicate_item">Ya existe un ítem llamado &quot;%1$s&quot; en esta pestaña</string>
+    <string name="import_none">No se importaron ítems</string>
+    <string name="import_summary">%1$s, %2$s</string>
+    <plurals name="imported_items">
+        <item quantity="one">%d ítem importado</item>
+        <item quantity="many">%d ítems importados</item>
+        <item quantity="other">%d ítems importados</item>
+    </plurals>
+    <plurals name="skipped_duplicates">
+        <item quantity="one">%d omitido por duplicado</item>
+        <item quantity="many">%d omitidos por duplicado</item>
+        <item quantity="other">%d omitidos por duplicado</item>
+    </plurals>
+    <string name="tag_exists">Ya existe una etiqueta con ese nombre</string>
+    <string name="tag_deleted">Etiqueta &quot;%1$s&quot; eliminada</string>
+    <string name="list_type_invalid">Nombre y URL de búsqueda válidos son obligatorios</string>
+    <string name="list_type_exists">Ya existe un tipo de lista con ese nombre</string>
+    <string name="list_type_deleted">Tipo de lista &quot;%1$s&quot; eliminado</string>
+</resources>

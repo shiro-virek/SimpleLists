@@ -3,6 +3,8 @@ package com.simplelists.app.ui.lists
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -41,9 +43,12 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.FormatListBulleted
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -90,6 +95,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.simplelists.app.R
 import com.simplelists.app.data.db.ItemWithTags
+import com.simplelists.app.data.db.ListTypeEntity
 import com.simplelists.app.data.db.TabEntity
 import com.simplelists.app.data.db.TagEntity
 import kotlinx.coroutines.launch
@@ -102,12 +108,12 @@ import java.time.format.DateTimeFormatter
 private val dateFormat = DateTimeFormatter.ofPattern("dd/MM/yyyy")
 private val whitespaceRegex = Regex("""\s+""")
 
-private enum class ListSort(val label: String) {
-    None("Orden original"),
-    NameAsc("Nombre ascendente"),
-    NameDesc("Nombre descendente"),
-    DateAsc("Fecha ascendente"),
-    DateDesc("Fecha descendente")
+private enum class ListSort(val labelRes: Int) {
+    None(R.string.sort_original),
+    NameAsc(R.string.sort_name_asc),
+    NameDesc(R.string.sort_name_desc),
+    DateAsc(R.string.sort_date_asc),
+    DateDesc(R.string.sort_date_desc)
 }
 
 private fun applySort(items: List<ItemWithTags>, sort: ListSort): List<ItemWithTags> = when (sort) {
@@ -143,23 +149,24 @@ private fun readClipboardText(context: Context): String {
     return clip.getItemAt(0).coerceToText(context).toString()
 }
 
-private fun openSearch(context: Context, type: ListType, query: String): Boolean {
-    type.searchIntents(query).forEach { intent ->
-        try {
-            context.startActivity(intent)
-            return true
-        } catch (_: Exception) {
-        }
+private fun openSearch(context: Context, type: ListTypeEntity, query: String): Boolean {
+    val url = type.searchUrl.replace("{query}", Uri.encode(query), ignoreCase = true)
+    return try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        true
+    } catch (_: Exception) {
+        false
     }
-    return false
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
     val vm: ListsViewModel = viewModel(key = "lists_$dbEpoch")
-    val tabs by vm.tabs.collectAsStateWithLifecycle()
+    val visibleTabs by vm.visibleTabs.collectAsStateWithLifecycle()
+    val showPrivateTabs by vm.showPrivateTabs.collectAsStateWithLifecycle()
     val allTags by vm.allTags.collectAsStateWithLifecycle()
+    val listTypes by vm.listTypes.collectAsStateWithLifecycle()
     val items by vm.items.collectAsStateWithLifecycle()
     val selectedTabId by vm.selectedTabId.collectAsStateWithLifecycle()
     val filterTags by vm.selectedFilterTags.collectAsStateWithLifecycle()
@@ -216,21 +223,33 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
     }
     val filtersActive = filterTags.isNotEmpty() || searchQuery.isNotBlank()
     val sortActive = sortMode != ListSort.None
-    val selectedTab = tabs.firstOrNull { it.id == selectedTabId }
-    val selectedType = ListType.fromStorage(selectedTab?.type)
+    val selectedTab = visibleTabs.firstOrNull { it.id == selectedTabId }
+    val selectedType = selectedTab?.type?.let { name ->
+        listTypes.firstOrNull { it.name.equals(name, ignoreCase = true) }
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.app_name)) },
+                title = {},
                 actions = {
+                    IconButton(onClick = { vm.togglePrivateTabs() }) {
+                        Icon(
+                            if (showPrivateTabs) Icons.Rounded.VisibilityOff
+                            else Icons.Rounded.Visibility,
+                            contentDescription = stringResource(
+                                if (showPrivateTabs) R.string.hide_private
+                                else R.string.show_private
+                            )
+                        )
+                    }
                     if (displayList.isNotEmpty()) {
                         Box {
                             IconButton(onClick = { sortMenuExpanded = true }) {
                                 Icon(
                                     Icons.AutoMirrored.Rounded.Sort,
-                                    contentDescription = "Ordenar lista"
+                                    contentDescription = stringResource(R.string.sort_list)
                                 )
                             }
                             DropdownMenu(
@@ -239,7 +258,7 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
                             ) {
                                 ListSort.entries.forEach { option ->
                                     DropdownMenuItem(
-                                        text = { Text(option.label) },
+                                        text = { Text(stringResource(option.labelRes)) },
                                         trailingIcon = {
                                             if (sortMode == option) {
                                                 Icon(
@@ -260,7 +279,7 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
                             IconButton(onClick = { scrollMenuExpanded = true }) {
                                 Icon(
                                     Icons.Rounded.SwapVert,
-                                    contentDescription = "Desplazarse al inicio o al final"
+                                    contentDescription = stringResource(R.string.scroll_start_end)
                                 )
                             }
                             DropdownMenu(
@@ -268,14 +287,14 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
                                 onDismissRequest = { scrollMenuExpanded = false }
                             ) {
                                 DropdownMenuItem(
-                                    text = { Text("Ir al inicio") },
+                                    text = { Text(stringResource(R.string.jump_start)) },
                                     onClick = {
                                         scrollMenuExpanded = false
                                         coroutineScope.launch { listState.scrollToItem(0) }
                                     }
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("Ir al final") },
+                                    text = { Text(stringResource(R.string.jump_end)) },
                                     onClick = {
                                         scrollMenuExpanded = false
                                         val lastIndex = displayList.lastIndex
@@ -293,7 +312,7 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
                         onClick = {
                             val clipboardText = readClipboardText(context)
                             if (clipboardText.isBlank()) {
-                                vm.showMessage("El portapapeles está vacío")
+                                vm.showMessage(context.getString(R.string.clipboard_empty))
                             } else {
                                 vm.importItems(clipboardText)
                             }
@@ -302,33 +321,36 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
                     ) {
                         Icon(
                             Icons.Rounded.ContentPaste,
-                            contentDescription = "Importar desde el portapapeles"
+                            contentDescription = stringResource(R.string.import_clipboard)
                         )
                     }
                     IconButton(
                         onClick = {
                             copyTextToClipboard(context, formatListForClipboard(displayList))
-                            vm.showMessage("Lista copiada al portapapeles")
+                            vm.showMessage(context.getString(R.string.copy_success))
                         },
                         enabled = displayList.isNotEmpty()
                     ) {
                         Icon(
                             Icons.Rounded.ContentCopy,
-                            contentDescription = "Copiar lista"
+                            contentDescription = stringResource(R.string.copy_list)
                         )
                     }
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Rounded.Settings, contentDescription = "Ajustes")
+                        Icon(
+                            Icons.Rounded.Settings,
+                            contentDescription = stringResource(R.string.settings)
+                        )
                     }
                 }
             )
         },
         floatingActionButton = {
-            if (tabs.isNotEmpty()) {
+            if (visibleTabs.isNotEmpty()) {
                 ExtendedFloatingActionButton(
                     onClick = { showNewItemDialog = true },
                     icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                    text = { Text("Ítem") }
+                    text = { Text(stringResource(R.string.item_fab)) }
                 )
             }
         }
@@ -339,7 +361,7 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
                 .fillMaxSize()
         ) {
             TabsRow(
-                tabs = tabs,
+                tabs = visibleTabs,
                 counts = tabCounts,
                 selectedTabId = selectedTabId,
                 onTabSelected = { vm.selectTab(it) },
@@ -351,7 +373,7 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
 
             selectedType?.let { type ->
                 Text(
-                    text = "Tipo: ${type.label} · tocá un ítem para buscar, mantené presionado para editar",
+                    text = stringResource(R.string.tab_type_hint, type.name),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp)
@@ -373,7 +395,7 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
 
             AnimatedVisibility(visible = filtersActive) {
                 Text(
-                    text = "Filtro activo: el arrastre está deshabilitado",
+                    text = stringResource(R.string.drag_disabled_filter),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp)
@@ -382,7 +404,7 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
 
             AnimatedVisibility(visible = sortActive) {
                 Text(
-                    text = "Orden efímero activo: arrastre deshabilitado; se restablece al cambiar de lista o salir",
+                    text = stringResource(R.string.drag_disabled_sort),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp)
@@ -390,7 +412,7 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
             }
 
             ItemsList(
-                hasTabs = tabs.isNotEmpty(),
+                hasTabs = visibleTabs.isNotEmpty(),
                 filtersActive = filtersActive,
                 sortActive = sortActive,
                 displayList = displayList,
@@ -406,7 +428,9 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
                     if (selectedType == null) {
                         editingItem = row
                     } else if (!openSearch(context, selectedType, row.item.name)) {
-                        vm.showMessage("No se pudo abrir la búsqueda en ${selectedType.label}")
+                        vm.showMessage(
+                            context.getString(R.string.search_open_failed, selectedType.name)
+                        )
                     }
                 },
                 onItemLongClick = { editingItem = it },
@@ -417,10 +441,11 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
 
     if (showAddTabDialog) {
         TabEditorDialog(
-            title = "Nueva pestaña",
+            title = stringResource(R.string.new_tab),
+            types = listTypes,
             onDismiss = { showAddTabDialog = false },
-            onConfirm = { name, type ->
-                vm.addTab(name, type)
+            onConfirm = { name, type, isPrivate ->
+                vm.addTab(name, type, isPrivate)
                 showAddTabDialog = false
             }
         )
@@ -428,12 +453,16 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
 
     renameTabTarget?.let { tab ->
         TabEditorDialog(
-            title = "Editar pestaña",
+            title = stringResource(R.string.edit_tab),
             initialName = tab.name,
-            initialType = ListType.fromStorage(tab.type),
+            initialType = tab.type?.let { name ->
+                listTypes.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            },
+            initialPrivate = tab.isPrivate,
+            types = listTypes,
             onDismiss = { renameTabTarget = null },
-            onConfirm = { name, type ->
-                vm.updateTab(tab, name, type)
+            onConfirm = { name, type, isPrivate ->
+                vm.updateTab(tab, name, type, isPrivate)
                 renameTabTarget = null
             }
         )
@@ -442,23 +471,25 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
     deleteTabTarget?.let { tab ->
         AlertDialog(
             onDismissRequest = { deleteTabTarget = null },
-            title = { Text("Eliminar pestaña") },
-            text = { Text("¿Eliminar \"${tab.name}\" y todos sus ítems? Esta acción no se puede deshacer.") },
+            title = { Text(stringResource(R.string.delete_tab)) },
+            text = { Text(stringResource(R.string.delete_tab_message, tab.name)) },
             confirmButton = {
                 TextButton(onClick = {
                     vm.deleteTab(tab)
                     deleteTabTarget = null
-                }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTabTarget = null }) { Text("Cancelar") }
+                TextButton(onClick = { deleteTabTarget = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
             }
         )
     }
 
     if (showManageTabs) {
         ManageTabsSheet(
-            tabs = tabs,
+            tabs = visibleTabs,
             onDismiss = { showManageTabs = false },
             onPersistOrder = { vm.persistTabOrder(it) },
             onRename = { renameTabTarget = it },
@@ -467,7 +498,7 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
     }
 
     if (showNewItemDialog || editingItem != null) {
-        val targetTabId = selectedTabId ?: tabs.firstOrNull()?.id
+        val targetTabId = selectedTabId ?: visibleTabs.firstOrNull()?.id
         ItemEditorDialog(
             item = editingItem,
             allTags = allTags,
@@ -524,7 +555,7 @@ private fun TabsRow(
             IconButton(onClick = onAddTab) {
                 Icon(
                     Icons.Rounded.Add,
-                    contentDescription = "Agregar pestaña",
+                    contentDescription = stringResource(R.string.add_tab),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -533,7 +564,7 @@ private fun TabsRow(
             IconButton(onClick = onManageTabs) {
                 Icon(
                     Icons.Rounded.Edit,
-                    contentDescription = "Editar pestañas",
+                    contentDescription = stringResource(R.string.edit_tabs),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -577,6 +608,16 @@ private fun TabChip(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (tab.isPrivate) {
+                    Spacer(Modifier.size(4.dp))
+                    Icon(
+                        Icons.Rounded.Lock,
+                        contentDescription = stringResource(R.string.private_label),
+                        modifier = Modifier.size(14.dp),
+                        tint = if (selected) MaterialTheme.colorScheme.onPrimary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 if (count > 0) {
                     Spacer(Modifier.size(6.dp))
                     Surface(
@@ -597,14 +638,14 @@ private fun TabChip(
         }
         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
             DropdownMenuItem(
-                text = { Text("Editar") },
+                text = { Text(stringResource(R.string.edit)) },
                 onClick = {
                     menuExpanded = false
                     onRename()
                 }
             )
             DropdownMenuItem(
-                text = { Text("Eliminar") },
+                text = { Text(stringResource(R.string.delete)) },
                 onClick = {
                     menuExpanded = false
                     onDelete()
@@ -623,7 +664,7 @@ private fun SearchField(
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,
-        placeholder = { Text("Buscar en esta pestaña") },
+        placeholder = { Text(stringResource(R.string.search_placeholder)) },
         singleLine = true,
         leadingIcon = {
             Icon(
@@ -637,7 +678,7 @@ private fun SearchField(
                 IconButton(onClick = onClear) {
                     Icon(
                         Icons.Rounded.Close,
-                        contentDescription = "Limpiar búsqueda",
+                        contentDescription = stringResource(R.string.clear_search),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -668,7 +709,7 @@ private fun FilterRow(
                 FilterChip(
                     selected = false,
                     onClick = onClear,
-                    label = { Text("Limpiar") },
+                    label = { Text(stringResource(R.string.clear)) },
                     leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null) }
                 )
             }
@@ -699,18 +740,18 @@ private fun ItemsList(
 ) {
     when {
         !hasTabs -> EmptyState(
-            title = "Creá una pestaña",
-            subtitle = "Usá el botón + para crear tu primera lista"
+            title = stringResource(R.string.empty_no_tabs_title),
+            subtitle = stringResource(R.string.empty_no_tabs_subtitle)
         )
 
         displayList.isEmpty() && filtersActive -> EmptyState(
-            title = "Sin resultados",
-            subtitle = "Ningún ítem coincide con la búsqueda o los filtros"
+            title = stringResource(R.string.empty_no_results_title),
+            subtitle = stringResource(R.string.empty_no_results_subtitle)
         )
 
         displayList.isEmpty() -> EmptyState(
-            title = "Lista vacía",
-            subtitle = "Tocá «Ítem» para agregar el primero"
+            title = stringResource(R.string.empty_list_title),
+            subtitle = stringResource(R.string.empty_list_subtitle)
         )
 
         else -> {
@@ -771,7 +812,7 @@ private fun ItemsList(
                                 IconButton(onClick = {}, modifier = dragModifier) {
                                     Icon(
                                         Icons.Rounded.DragHandle,
-                                        contentDescription = "Mover",
+                                        contentDescription = stringResource(R.string.move),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                                     )
                                 }
@@ -868,7 +909,7 @@ private fun ManageTabsSheet(
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Text(
-            text = "Editar pestañas",
+            text = stringResource(R.string.edit_tabs),
             style = MaterialTheme.typography.titleMedium,
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp)
         )
@@ -898,7 +939,7 @@ private fun ManageTabsSheet(
                         ) {
                             Icon(
                                 Icons.Rounded.DragHandle,
-                                contentDescription = "Mover pestaña",
+                                contentDescription = stringResource(R.string.move_tab),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -909,25 +950,32 @@ private fun ManageTabsSheet(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            ListType.fromStorage(tab.type)?.let { type ->
+                            tab.type?.let { typeName ->
                                 Text(
-                                    text = type.label,
+                                    text = typeName,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (tab.isPrivate) {
+                                Text(
+                                    text = stringResource(R.string.private_label),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
                         IconButton(onClick = { onRename(tab) }) {
                             Icon(
                                 Icons.Rounded.Edit,
-                                contentDescription = "Editar pestaña",
+                                contentDescription = stringResource(R.string.edit_tab),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         IconButton(onClick = { onDelete(tab) }) {
                             Icon(
                                 Icons.Rounded.Delete,
-                                contentDescription = "Eliminar pestaña",
+                                contentDescription = stringResource(R.string.delete_tab),
                                 tint = MaterialTheme.colorScheme.error
                             )
                         }
@@ -980,7 +1028,9 @@ private fun ItemEditorDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(if (item == null) "Nuevo ítem" else "Editar ítem") },
+        title = {
+            Text(stringResource(if (item == null) R.string.new_item else R.string.edit_item))
+        },
         text = {
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -989,21 +1039,23 @@ private fun ItemEditorDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Nombre") },
+                    label = { Text(stringResource(R.string.name)) },
                     singleLine = true,
                     isError = name.isBlank(),
-                    supportingText = { if (name.isBlank()) Text("El nombre es obligatorio") }
+                    supportingText = {
+                        if (name.isBlank()) Text(stringResource(R.string.name_required))
+                    }
                 )
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("Descripción (opcional)") },
+                    label = { Text(stringResource(R.string.description_optional)) },
                     minLines = 2,
                     maxLines = 5
                 )
                 if (allTags.isNotEmpty()) {
                     Text(
-                        "Etiquetas",
+                        stringResource(R.string.tags),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -1029,16 +1081,16 @@ private fun ItemEditorDialog(
             TextButton(
                 enabled = canSave && name.isNotBlank(),
                 onClick = { onSave(name.trim(), description.trim(), selectedIds.toList()) }
-            ) { Text("Guardar") }
+            ) { Text(stringResource(R.string.save)) }
         },
         dismissButton = {
             androidx.compose.foundation.layout.Row {
                 onDelete?.let { delete ->
                     TextButton(onClick = delete) {
-                        Text("Eliminar", color = MaterialTheme.colorScheme.error)
+                        Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
                     }
                 }
-                TextButton(onClick = onDismiss) { Text("Cancelar") }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
             }
         }
     )
@@ -1047,13 +1099,16 @@ private fun ItemEditorDialog(
 @Composable
 private fun TabEditorDialog(
     title: String,
+    types: List<ListTypeEntity>,
     initialName: String = "",
-    initialType: ListType? = null,
+    initialType: ListTypeEntity? = null,
+    initialPrivate: Boolean = false,
     onDismiss: () -> Unit,
-    onConfirm: (String, ListType?) -> Unit
+    onConfirm: (String, ListTypeEntity?, Boolean) -> Unit
 ) {
     var name by rememberSaveable { mutableStateOf(initialName) }
     var selectedType by remember { mutableStateOf(initialType) }
+    var isPrivate by rememberSaveable { mutableStateOf(initialPrivate) }
     var typeMenuExpanded by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -1064,7 +1119,7 @@ private fun TabEditorDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Nombre de la pestaña") },
+                    label = { Text(stringResource(R.string.tab_name)) },
                     singleLine = true,
                     isError = name.isBlank()
                 )
@@ -1074,7 +1129,7 @@ private fun TabEditorDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = selectedType?.label ?: "Sin tipo",
+                            text = selectedType?.name ?: stringResource(R.string.no_type),
                             modifier = Modifier.weight(1f)
                         )
                         Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
@@ -1084,20 +1139,20 @@ private fun TabEditorDialog(
                         onDismissRequest = { typeMenuExpanded = false }
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Sin tipo") },
+                            text = { Text(stringResource(R.string.no_type)) },
                             onClick = {
                                 selectedType = null
                                 typeMenuExpanded = false
                             }
                         )
-                        ListType.entries.forEach { type ->
+                        types.forEach { type ->
                             DropdownMenuItem(
-                                text = { Text(type.label) },
+                                text = { Text(type.name) },
                                 onClick = {
                                     selectedType = type
                                     typeMenuExpanded = false
                                 },
-                                trailingIcon = if (selectedType == type) {
+                                trailingIcon = if (selectedType?.id == type.id) {
                                     {
                                         Icon(
                                             Icons.Rounded.Check,
@@ -1112,10 +1167,22 @@ private fun TabEditorDialog(
                         }
                     }
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = isPrivate, onCheckedChange = { isPrivate = it })
+                    Text(
+                        text = stringResource(R.string.private_label),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.private_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Text(
                     text = selectedType?.let {
-                        "Al tocar un ítem se buscará en ${it.label}; mantené presionado para editar"
-                    } ?: "Sin tipo: tocar un ítem lo edita",
+                        stringResource(R.string.type_hint_selected, it.name)
+                    } ?: stringResource(R.string.type_hint_none),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -1124,11 +1191,11 @@ private fun TabEditorDialog(
         confirmButton = {
             TextButton(
                 enabled = name.isNotBlank(),
-                onClick = { onConfirm(name.trim(), selectedType) }
-            ) { Text("Aceptar") }
+                onClick = { onConfirm(name.trim(), selectedType, isPrivate) }
+            ) { Text(stringResource(R.string.accept)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         }
     )
 }

@@ -11,7 +11,8 @@ data class TabEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
     val position: Int,
-    val type: String? = null
+    val type: String? = null,
+    @ColumnInfo(defaultValue = "0") val isPrivate: Boolean = false
 )
 
 @Entity(

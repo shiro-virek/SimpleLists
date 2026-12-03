@@ -5,7 +5,8 @@ Android app for managing tabbed lists: each tab is an independent list of items 
 ## Features
 
 - 🗂️ **Unlimited tabs** — add, edit, delete, and drag-to-reorder tabs (long-press for actions, ✎ button to reorder)
-- 🎯 **Optional list type** — assign Música, General, Youtuber, Libro, Película, Serie, Anime, Manga, Actor/actress, Knowledge, or Compra; tap an item to search it in the matching app/site, long-press to edit
+- 🔒 **Private lists** — marked lists stay hidden by default; use the top bar toggle to show them
+- 🎯 **Editable list types** — manage types from Settings with a name, description, and search URL template (`{query}`); defaults include Música, General, Youtuber, Libro, Película, Serie, Anime, Manga, Actor/actress, Knowledge, and Compra; tap an item to search it, long-press to edit
 - ✅ **TODO-style completion** — every item starts pending with a checkbox; completed items are dimmed so pending work stands out
 - 📝 **Items with a large title**, description, creation date, and tags
 - 🔍 **Search** inside the current tab, by name or description (combines with the tag filters)
@@ -18,6 +19,7 @@ Android app for managing tabbed lists: each tab is an independent list of items 
 - ↔️ **Drag & drop reordering** within each list
 - 🏷️ **User-defined tags** managed from Settings, with multi-tag filtering inside each list
 - 💾 **Full backup**: export and import the database as a `.db` file through the system file picker (no storage permissions required)
+- 🌐 **Interface language** — English (default) and Spanish, switchable from Settings
 - 🌗 Material You / Material 3 with dynamic color and dark mode support
 
 ## Tech stack
@@ -37,6 +39,7 @@ Android app for managing tabbed lists: each tab is an independent list of items 
 ```
 app/src/main/java/com/simplelists/app/
 ├── MainActivity.kt            # Single activity + navigation
+├── LanguageManager.kt         # English/Spanish locale preference
 ├── data/db/
 │   ├── Entities.kt            # TabEntity, ItemEntity, TagEntity, ItemTagCrossRef
 │   ├── Daos.kt                # DAOs + ItemWithTags relation
@@ -44,13 +47,14 @@ app/src/main/java/com/simplelists/app/
 └── ui/
     ├── theme/Theme.kt
     ├── lists/                 # Main screen (tabs, list, item editor)
-    └── settings/              # Settings (tags and backups)
+    └── settings/              # Settings (language, tags, types, backups)
 ```
 
 ### Data model
 
-- `tabs` → main lists, with an optional external-search type
+- `tabs` → main lists, with an optional external-search type and private flag
 - `items` → belong to a tab (cascade delete), keep an internal position field and a pending/completed flag
+- `list_types` → editable search destinations with name, description, and URL template
 - `tags` → defined globally, unique by name
 - `item_tags` → N:M relation between items and tags
 
