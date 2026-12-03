@@ -1,5 +1,8 @@
 package com.simplelists.app.ui.settings
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -46,10 +50,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.simplelists.app.LanguageManager
+import com.simplelists.app.R
 import com.simplelists.app.data.db.DbProvider
 import com.simplelists.app.data.db.ListTypeEntity
 import kotlinx.coroutines.launch
@@ -79,6 +86,14 @@ fun SettingsScreen(
     var deleteTypeTarget by remember { mutableStateOf<ListTypeEntity?>(null) }
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var selectedLanguage by remember { mutableStateOf(LanguageManager.getLanguage(context)) }
+
+    fun changeLanguage(language: String) {
+        if (language == selectedLanguage) return
+        selectedLanguage = language
+        LanguageManager.setLanguage(context, language)
+        context.findActivity()?.recreate()
+    }
 
     LaunchedEffect(message) {
         message?.let {
@@ -95,7 +110,12 @@ fun SettingsScreen(
                 busy = true
                 val ok = DbProvider.export(context, uri)
                 busy = false
-                snackbarHostState.showSnackbar(if (ok) "Backup exportado correctamente" else "Error al exportar el backup")
+                snackbarHostState.showSnackbar(
+                    context.getString(
+                        if (ok) R.string.backup_export_success
+                        else R.string.backup_export_error
+                    )
+                )
             }
         }
     }
@@ -109,8 +129,8 @@ fun SettingsScreen(
     pendingImportUri?.let { uri ->
         AlertDialog(
             onDismissRequest = { pendingImportUri = null },
-            title = { Text("Importar base de datos") },
-            text = { Text("Se reemplazará TODO el contenido actual por el del backup elegido. ¿Continuar?") },
+            title = { Text(stringResource(R.string.import_db_title)) },
+            text = { Text(stringResource(R.string.import_db_message)) },
             confirmButton = {
                 TextButton(onClick = {
                     pendingImportUri = null
@@ -120,15 +140,21 @@ fun SettingsScreen(
                         busy = false
                         if (ok) {
                             onDbReplaced()
-                            snackbarHostState.showSnackbar("Base de datos importada")
+                            snackbarHostState.showSnackbar(
+                                context.getString(R.string.database_imported)
+                            )
                         } else {
-                            snackbarHostState.showSnackbar("El archivo no es una base de datos válida")
+                            snackbarHostState.showSnackbar(
+                                context.getString(R.string.invalid_database)
+                            )
                         }
                     }
-                }) { Text("Importar") }
+                }) { Text(stringResource(R.string.import_action)) }
             },
             dismissButton = {
-                TextButton(onClick = { pendingImportUri = null }) { Text("Cancelar") }
+                TextButton(onClick = { pendingImportUri = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
             }
         )
     }
@@ -136,10 +162,13 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Ajustes") },
+                title = { Text(stringResource(R.string.settings)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Volver")
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.back)
+                        )
                     }
                 }
             )
@@ -153,14 +182,46 @@ fun SettingsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item(key = "tags_header") {
+            item(key = "language_header") {
                 Text(
-                    "Etiquetas",
+                    stringResource(R.string.language),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    "Las etiquetas se definen acá y se asignan a los ítems.",
+                    stringResource(R.string.language_description),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            item(key = "language_options") {
+                Column {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(
+                            selected = selectedLanguage == LanguageManager.ENGLISH,
+                            onClick = { changeLanguage(LanguageManager.ENGLISH) }
+                        )
+                        Text(stringResource(R.string.english))
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(
+                            selected = selectedLanguage == LanguageManager.SPANISH,
+                            onClick = { changeLanguage(LanguageManager.SPANISH) }
+                        )
+                        Text(stringResource(R.string.spanish))
+                    }
+                }
+            }
+
+            item(key = "tags_header") {
+                Text(
+                    stringResource(R.string.tags),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    stringResource(R.string.tags_description),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -171,12 +232,12 @@ fun SettingsScreen(
                     OutlinedTextField(
                         value = newTagName,
                         onValueChange = { newTagName = it },
-                        label = { Text("Nueva etiqueta") },
+                        label = { Text(stringResource(R.string.new_tag)) },
                         singleLine = true,
                         isError = tags.any { it.name.equals(newTagName.trim(), ignoreCase = true) },
                         supportingText = {
                             if (tags.any { it.name.equals(newTagName.trim(), ignoreCase = true) }) {
-                                Text("Ya existe")
+                                Text(stringResource(R.string.already_exists))
                             }
                         },
                         modifier = Modifier.weight(1f)
@@ -191,12 +252,15 @@ fun SettingsScreen(
                             !tags.any { it.name.equals(newTagName.trim(), ignoreCase = true) },
                         modifier = Modifier.padding(start = 8.dp)
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Agregar etiqueta")
+                        Icon(
+                            Icons.Rounded.Add,
+                            contentDescription = stringResource(R.string.add_tag)
+                        )
                     }
                 }
             }
 
-            items(tags, key = { it.id }) { tag ->
+            items(tags, key = { "tag_${it.id}" }) { tag ->
                 Card(Modifier.fillMaxWidth()) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -205,7 +269,7 @@ fun SettingsScreen(
                         Text(tag.name, Modifier.weight(1f))
                         IconButton(onClick = { renameTarget = tag }) {
                             Text(
-                                "Renombrar",
+                                stringResource(R.string.rename),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -213,7 +277,7 @@ fun SettingsScreen(
                         IconButton(onClick = { deleteTarget = tag }) {
                             Icon(
                                 Icons.Rounded.Delete,
-                                contentDescription = "Eliminar etiqueta",
+                                contentDescription = stringResource(R.string.delete_tag),
                                 tint = MaterialTheme.colorScheme.error
                             )
                         }
@@ -225,12 +289,12 @@ fun SettingsScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(
-                            "Tipos de lista",
+                            stringResource(R.string.list_types),
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.primary
                         )
                         Text(
-                            "Definen el destino de búsqueda de cada pestaña. Usá {query} donde va el nombre del ítem.",
+                            stringResource(R.string.list_types_description),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -239,8 +303,14 @@ fun SettingsScreen(
                         onClick = { showAddTypeDialog = true },
                         modifier = Modifier.padding(start = 8.dp)
                     ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "Agregar tipo")
-                        Text("Nuevo", modifier = Modifier.padding(start = 6.dp))
+                        Icon(
+                            Icons.Rounded.Add,
+                            contentDescription = stringResource(R.string.add_type)
+                        )
+                        Text(
+                            stringResource(R.string.new_action),
+                            modifier = Modifier.padding(start = 6.dp)
+                        )
                     }
                 }
             }
@@ -248,14 +318,14 @@ fun SettingsScreen(
             if (listTypes.isEmpty()) {
                 item(key = "types_empty") {
                     Text(
-                        "No hay tipos de lista definidos.",
+                        stringResource(R.string.no_list_types),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            items(listTypes, key = { it.id }) { type ->
+            items(listTypes, key = { "list_type_${it.id}" }) { type ->
                 Card(Modifier.fillMaxWidth()) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -283,14 +353,14 @@ fun SettingsScreen(
                         IconButton(onClick = { editTypeTarget = type }) {
                             Icon(
                                 Icons.Rounded.Edit,
-                                contentDescription = "Editar tipo de lista",
+                                contentDescription = stringResource(R.string.edit_list_type),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         IconButton(onClick = { deleteTypeTarget = type }) {
                             Icon(
                                 Icons.Rounded.Delete,
-                                contentDescription = "Eliminar tipo de lista",
+                                contentDescription = stringResource(R.string.delete_list_type),
                                 tint = MaterialTheme.colorScheme.error
                             )
                         }
@@ -300,12 +370,12 @@ fun SettingsScreen(
 
             item(key = "backup_header") {
                 Text(
-                    "Copia de seguridad",
+                    stringResource(R.string.backup),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    "Exportá la base completa a un archivo .db o importala para restaurar.",
+                    stringResource(R.string.backup_description),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -320,7 +390,10 @@ fun SettingsScreen(
                         enabled = !busy
                     ) {
                         Icon(Icons.Rounded.Upload, contentDescription = null)
-                        Text("Exportar", modifier = Modifier.padding(start = 6.dp))
+                        Text(
+                            stringResource(R.string.export),
+                            modifier = Modifier.padding(start = 6.dp)
+                        )
                     }
                     OutlinedButton(
                         onClick = {
@@ -329,7 +402,10 @@ fun SettingsScreen(
                         enabled = !busy
                     ) {
                         Icon(Icons.Rounded.Download, contentDescription = null)
-                        Text("Importar", modifier = Modifier.padding(start = 6.dp))
+                        Text(
+                            stringResource(R.string.import_action),
+                            modifier = Modifier.padding(start = 6.dp)
+                        )
                     }
                 }
             }
@@ -338,8 +414,8 @@ fun SettingsScreen(
 
     renameTarget?.let { tag ->
         TextEntryDialog(
-            title = "Renombrar etiqueta",
-            label = "Nombre",
+            title = stringResource(R.string.rename_tag),
+            label = stringResource(R.string.name),
             initialValue = tag.name,
             onDismiss = { renameTarget = null },
             onConfirm = {
@@ -352,23 +428,25 @@ fun SettingsScreen(
     deleteTarget?.let { tag ->
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
-            title = { Text("Eliminar etiqueta") },
-            text = { Text("La etiqueta \"${tag.name}\" se quitará de todos los ítems que la usan.") },
+            title = { Text(stringResource(R.string.delete_tag)) },
+            text = { Text(stringResource(R.string.delete_tag_message, tag.name)) },
             confirmButton = {
                 TextButton(onClick = {
                     vm.deleteTag(tag)
                     deleteTarget = null
-                }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTarget = null }) { Text("Cancelar") }
+                TextButton(onClick = { deleteTarget = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
             }
         )
     }
 
     if (showAddTypeDialog) {
         ListTypeEditorDialog(
-            title = "Nuevo tipo de lista",
+            title = stringResource(R.string.new_list_type),
             onDismiss = { showAddTypeDialog = false },
             onConfirm = { name, description, searchUrl ->
                 vm.addListType(name, description, searchUrl)
@@ -379,7 +457,7 @@ fun SettingsScreen(
 
     editTypeTarget?.let { type ->
         ListTypeEditorDialog(
-            title = "Editar tipo de lista",
+            title = stringResource(R.string.edit_list_type),
             initialType = type,
             onDismiss = { editTypeTarget = null },
             onConfirm = { name, description, searchUrl ->
@@ -392,21 +470,18 @@ fun SettingsScreen(
     deleteTypeTarget?.let { type ->
         AlertDialog(
             onDismissRequest = { deleteTypeTarget = null },
-            title = { Text("Eliminar tipo de lista") },
-            text = {
-                Text(
-                    "Las pestañas que usan \"${type.name}\" quedarán sin tipo. " +
-                        "Los ítems no se eliminan."
-                )
-            },
+            title = { Text(stringResource(R.string.delete_list_type)) },
+            text = { Text(stringResource(R.string.delete_list_type_message, type.name)) },
             confirmButton = {
                 TextButton(onClick = {
                     vm.deleteListType(type)
                     deleteTypeTarget = null
-                }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { deleteTypeTarget = null }) { Text("Cancelar") }
+                TextButton(onClick = { deleteTypeTarget = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
             }
         )
     }
@@ -436,25 +511,25 @@ private fun ListTypeEditorDialog(
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text("Nombre") },
+                    label = { Text(stringResource(R.string.name)) },
                     singleLine = true,
                     isError = name.isBlank()
                 )
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("Descripción (opcional)") },
+                    label = { Text(stringResource(R.string.description_optional)) },
                     singleLine = true
                 )
                 OutlinedTextField(
                     value = searchUrl,
                     onValueChange = { searchUrl = it },
-                    label = { Text("URL de búsqueda") },
+                    label = { Text(stringResource(R.string.search_url)) },
                     minLines = 2,
                     maxLines = 4,
                     isError = searchUrl.isNotBlank() && !urlValid,
                     supportingText = {
-                        Text("Usá {query} donde debe ir el nombre del ítem")
+                        Text(stringResource(R.string.query_hint))
                     }
                 )
             }
@@ -463,10 +538,10 @@ private fun ListTypeEditorDialog(
             TextButton(
                 enabled = name.isNotBlank() && urlValid,
                 onClick = { onConfirm(name.trim(), description.trim(), searchUrl.trim()) }
-            ) { Text("Aceptar") }
+            ) { Text(stringResource(R.string.accept)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         }
     )
 }
@@ -494,11 +569,20 @@ private fun TextEntryDialog(
         },
         confirmButton = {
             TextButton(enabled = value.isNotBlank(), onClick = { onConfirm(value.trim()) }) {
-                Text("Aceptar")
+                Text(stringResource(R.string.accept))
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancelar") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
         }
     )
+}
+
+private fun Context.findActivity(): Activity? {
+    var current = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return current as? Activity
 }

@@ -1,4 +1,118 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">SimpleLists</string>
+
+    <string name="settings">Settings</string>
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="accept">OK</string>
+    <string name="save">Save</string>
+    <string name="delete">Delete</string>
+    <string name="edit">Edit</string>
+    <string name="rename">Rename</string>
+    <string name="name">Name</string>
+    <string name="name_required">Name is required</string>
+    <string name="description_optional">Description (optional)</string>
+    <string name="tags">Tags</string>
+
+    <string name="sort_list">Sort list</string>
+    <string name="sort_original">Original order</string>
+    <string name="sort_name_asc">Name ascending</string>
+    <string name="sort_name_desc">Name descending</string>
+    <string name="sort_date_asc">Date ascending</string>
+    <string name="sort_date_desc">Date descending</string>
+    <string name="scroll_start_end">Jump to start or end</string>
+    <string name="jump_start">Go to start</string>
+    <string name="jump_end">Go to end</string>
+    <string name="clipboard_empty">Clipboard is empty</string>
+    <string name="import_clipboard">Import from clipboard</string>
+    <string name="copy_success">List copied to clipboard</string>
+    <string name="copy_list">Copy list</string>
+    <string name="item_fab">Item</string>
+    <string name="tab_type_hint">Type: %1$s · tap an item to search, long-press to edit</string>
+    <string name="drag_disabled_filter">Filter active: drag is disabled</string>
+    <string name="drag_disabled_sort">Temporary sort active: drag disabled; resets when switching lists or leaving</string>
+    <string name="search_open_failed">Could not open search in %1$s</string>
+
+    <string name="new_tab">New tab</string>
+    <string name="edit_tab">Edit tab</string>
+    <string name="delete_tab">Delete tab</string>
+    <string name="delete_tab_message">Delete &quot;%1$s&quot; and all its items? This cannot be undone.</string>
+    <string name="add_tab">Add tab</string>
+    <string name="edit_tabs">Edit tabs</string>
+    <string name="move_tab">Move tab</string>
+    <string name="tab_name">Tab name</string>
+    <string name="no_type">No type</string>
+    <string name="type_hint_selected">Tapping an item will search in %1$s; long-press to edit</string>
+    <string name="type_hint_none">No type: tapping an item edits it</string>
+    <string name="private_label">Private</string>
+    <string name="private_hint">Private lists can be hidden from the toolbar</string>
+    <string name="hide_private">Hide private lists</string>
+    <string name="show_private">Show private lists</string>
+
+    <string name="search_placeholder">Search in this tab</string>
+    <string name="clear_search">Clear search</string>
+    <string name="clear">Clear</string>
+    <string name="empty_no_tabs_title">Create a tab</string>
+    <string name="empty_no_tabs_subtitle">Use the + button to create your first list</string>
+    <string name="empty_no_results_title">No results</string>
+    <string name="empty_no_results_subtitle">No items match the search or filters</string>
+    <string name="empty_list_title">Empty list</string>
+    <string name="empty_list_subtitle">Tap “Item” to add the first one</string>
+    <string name="move">Move</string>
+    <string name="new_item">New item</string>
+    <string name="edit_item">Edit item</string>
+
+    <string name="backup_export_success">Backup exported successfully</string>
+    <string name="backup_export_error">Error exporting backup</string>
+    <string name="import_db_title">Import database</string>
+    <string name="import_db_message">ALL current content will be replaced with the chosen backup. Continue?</string>
+    <string name="import_action">Import</string>
+    <string name="database_imported">Database imported</string>
+    <string name="invalid_database">The file is not a valid database</string>
+    <string name="tags_description">Tags are defined here and assigned to items.</string>
+    <string name="new_tag">New tag</string>
+    <string name="already_exists">Already exists</string>
+    <string name="add_tag">Add tag</string>
+    <string name="delete_tag">Delete tag</string>
+    <string name="delete_tag_message">The tag &quot;%1$s&quot; will be removed from all items that use it.</string>
+    <string name="list_types">List types</string>
+    <string name="list_types_description">Define the search destination for each tab. Use {query} where the item name goes.</string>
+    <string name="add_type">Add type</string>
+    <string name="new_action">New</string>
+    <string name="no_list_types">No list types defined.</string>
+    <string name="edit_list_type">Edit list type</string>
+    <string name="delete_list_type">Delete list type</string>
+    <string name="delete_list_type_message">Tabs using &quot;%1$s&quot; will be left without a type. Items are not deleted.</string>
+    <string name="backup">Backup</string>
+    <string name="backup_description">Export the whole database to a .db file or import it to restore.</string>
+    <string name="export">Export</string>
+    <string name="rename_tag">Rename tag</string>
+    <string name="new_list_type">New list type</string>
+    <string name="search_url">Search URL</string>
+    <string name="query_hint">Use {query} where the item name goes</string>
+
+    <string name="language">Language</string>
+    <string name="language_description">Choose the interface language.</string>
+    <string name="english">English</string>
+    <string name="spanish">Español</string>
+
+    <string name="no_list_selected">No list selected</string>
+    <string name="no_valid_items">No valid items to import</string>
+    <string name="duplicate_item">An item named &quot;%1$s&quot; already exists in this tab</string>
+    <string name="import_none">No items imported</string>
+    <string name="import_summary">%1$s, %2$s</string>
+    <plurals name="imported_items">
+        <item quantity="one">%d item imported</item>
+        <item quantity="other">%d items imported</item>
+    </plurals>
+    <plurals name="skipped_duplicates">
+        <item quantity="one">%d skipped as duplicate</item>
+        <item quantity="other">%d skipped as duplicates</item>
+    </plurals>
+    <string name="tag_exists">A tag with that name already exists</string>
+    <string name="tag_deleted">Tag &quot;%1$s&quot; deleted</string>
+    <string name="list_type_invalid">A valid name and search URL are required</string>
+    <string name="list_type_exists">A list type with that name already exists</string>
+    <string name="list_type_deleted">List type &quot;%1$s&quot; deleted</string>
 </resources>

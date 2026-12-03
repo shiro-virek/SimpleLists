@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
+import com.simplelists.app.LanguageManager
+import com.simplelists.app.R
 import com.simplelists.app.data.db.DbProvider
 import com.simplelists.app.data.db.ListTypeEntity
 import com.simplelists.app.data.db.TagEntity
@@ -34,7 +36,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return@launch
         if (db.tagDao().findByName(trimmed) != null) {
-            _message.value = "Ya existe una etiqueta con ese nombre"
+            _message.value = localizedString(R.string.tag_exists)
             return@launch
         }
         db.tagDao().insert(TagEntity(name = trimmed))
@@ -44,7 +46,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         val trimmed = newName.trim()
         if (trimmed.isEmpty() || trimmed == tag.name) return@launch
         if (db.tagDao().findByName(trimmed) != null) {
-            _message.value = "Ya existe una etiqueta con ese nombre"
+            _message.value = localizedString(R.string.tag_exists)
             return@launch
         }
         db.tagDao().update(tag.copy(name = trimmed))
@@ -52,18 +54,18 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteTag(tag: TagEntity) = viewModelScope.launch {
         db.tagDao().delete(tag)
-        _message.value = "Etiqueta \"${tag.name}\" eliminada"
+        _message.value = localizedString(R.string.tag_deleted, tag.name)
     }
 
     fun addListType(name: String, description: String, searchUrl: String) = viewModelScope.launch {
         val trimmedName = name.trim()
         val trimmedUrl = searchUrl.trim()
         if (trimmedName.isEmpty() || !isValidSearchUrl(trimmedUrl)) {
-            _message.value = "Nombre y URL de búsqueda válidos son obligatorios"
+            _message.value = localizedString(R.string.list_type_invalid)
             return@launch
         }
         if (db.listTypeDao().findByName(trimmedName) != null) {
-            _message.value = "Ya existe un tipo de lista con ese nombre"
+            _message.value = localizedString(R.string.list_type_exists)
             return@launch
         }
         db.listTypeDao().insert(
@@ -84,12 +86,12 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         val trimmedName = newName.trim()
         val trimmedUrl = newSearchUrl.trim()
         if (trimmedName.isEmpty() || !isValidSearchUrl(trimmedUrl)) {
-            _message.value = "Nombre y URL de búsqueda válidos son obligatorios"
+            _message.value = localizedString(R.string.list_type_invalid)
             return@launch
         }
         val existing = db.listTypeDao().findByName(trimmedName)
         if (existing != null && existing.id != type.id) {
-            _message.value = "Ya existe un tipo de lista con ese nombre"
+            _message.value = localizedString(R.string.list_type_exists)
             return@launch
         }
         db.withTransaction {
@@ -111,10 +113,13 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
             db.tabDao().clearType(type.name)
             db.listTypeDao().delete(type)
         }
-        _message.value = "Tipo de lista \"${type.name}\" eliminado"
+        _message.value = localizedString(R.string.list_type_deleted, type.name)
     }
 
     fun consumeMessage() {
         _message.value = null
     }
+
+    private fun localizedString(resId: Int, vararg formatArgs: Any): String =
+        LanguageManager.wrapContext(getApplication()).getString(resId, *formatArgs)
 }

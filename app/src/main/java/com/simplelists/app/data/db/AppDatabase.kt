@@ -102,6 +102,7 @@ abstract class AppDatabase : RoomDatabase() {
                     "CREATE UNIQUE INDEX IF NOT EXISTS index_list_types_name " +
                         "ON list_types (name)"
                 )
+                db.execSQL("ALTER TABLE tabs ADD COLUMN isPrivate INTEGER NOT NULL DEFAULT 0")
                 LEGACY_TYPE_NAMES.forEach { (legacy, current) ->
                     db.execSQL(
                         "UPDATE tabs SET type = '${sqlString(current)}' " +
