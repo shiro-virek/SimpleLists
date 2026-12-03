@@ -187,20 +187,22 @@ class ListsViewModel(app: Application) : AndroidViewModel(app) {
         searchQuery.value = ""
     }
 
-    fun addTab(name: String) = viewModelScope.launch {
+    fun addTab(name: String, type: ListType?) = viewModelScope.launch {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return@launch
         val position = db.tabDao().nextPosition() ?: 0
-        val newId = db.tabDao().insert(TabEntity(name = trimmed, position = position))
+        val newId = db.tabDao().insert(
+            TabEntity(name = trimmed, position = position, type = type?.name)
+        )
         selectedTabId.value = newId
         selectedFilterTags.value = emptySet()
         searchQuery.value = ""
     }
 
-    fun renameTab(tab: TabEntity, newName: String) = viewModelScope.launch {
+    fun updateTab(tab: TabEntity, newName: String, type: ListType?) = viewModelScope.launch {
         val trimmed = newName.trim()
         if (trimmed.isEmpty()) return@launch
-        db.tabDao().update(tab.copy(name = trimmed))
+        db.tabDao().update(tab.copy(name = trimmed, type = type?.name))
     }
 
     fun deleteTab(tab: TabEntity) = viewModelScope.launch {
@@ -253,6 +255,10 @@ class ListsViewModel(app: Application) : AndroidViewModel(app) {
         if (conflict) {
             _message.value = "Ya existe un ítem llamado \"$trimmedName\" en esta pestaña"
         }
+    }
+
+    fun toggleItemDone(item: ItemEntity) = viewModelScope.launch {
+        db.itemDao().update(item.copy(done = !item.done))
     }
 
     fun deleteItem(item: ItemEntity) = viewModelScope.launch {

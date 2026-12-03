@@ -6,7 +6,6 @@ import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -45,6 +45,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
@@ -57,6 +58,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -76,6 +78,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -140,6 +143,17 @@ private fun readClipboardText(context: Context): String {
     return clip.getItemAt(0).coerceToText(context).toString()
 }
 
+private fun openSearch(context: Context, type: ListType, query: String): Boolean {
+    type.searchIntents(query).forEach { intent ->
+        try {
+            context.startActivity(intent)
+            return true
+        } catch (_: Exception) {
+        }
+    }
+    return false
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
@@ -202,6 +216,8 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
     }
     val filtersActive = filterTags.isNotEmpty() || searchQuery.isNotBlank()
     val sortActive = sortMode != ListSort.None
+    val selectedTab = tabs.firstOrNull { it.id == selectedTabId }
+    val selectedType = ListType.fromStorage(selectedTab?.type)
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -333,6 +349,15 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
                 onDeleteTab = { deleteTabTarget = it }
             )
 
+            selectedType?.let { type ->
+                Text(
+                    text = "Tipo: ${type.label} · tocá un ítem para buscar, mantené presionado para editar",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            }
+
             SearchField(
                 query = searchQuery,
                 onQueryChange = { vm.setSearchQuery(it) },
@@ -377,31 +402,38 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
                         vm.persistOrder(displayList.map { it.item.id })
                     }
                 },
-                onItemClick = { editingItem = it }
+                onItemClick = { row ->
+                    if (selectedType == null) {
+                        editingItem = row
+                    } else if (!openSearch(context, selectedType, row.item.name)) {
+                        vm.showMessage("No se pudo abrir la búsqueda en ${selectedType.label}")
+                    }
+                },
+                onItemLongClick = { editingItem = it },
+                onToggleDone = { vm.toggleItemDone(it.item) }
             )
         }
     }
 
     if (showAddTabDialog) {
-        TextEntryDialog(
+        TabEditorDialog(
             title = "Nueva pestaña",
-            label = "Nombre de la pestaña",
             onDismiss = { showAddTabDialog = false },
-            onConfirm = {
-                vm.addTab(it)
+            onConfirm = { name, type ->
+                vm.addTab(name, type)
                 showAddTabDialog = false
             }
         )
     }
 
     renameTabTarget?.let { tab ->
-        TextEntryDialog(
-            title = "Renombrar pestaña",
-            label = "Nombre de la pestaña",
-            initialValue = tab.name,
+        TabEditorDialog(
+            title = "Editar pestaña",
+            initialName = tab.name,
+            initialType = ListType.fromStorage(tab.type),
             onDismiss = { renameTabTarget = null },
-            onConfirm = {
-                vm.renameTab(tab, it)
+            onConfirm = { name, type ->
+                vm.updateTab(tab, name, type)
                 renameTabTarget = null
             }
         )
@@ -565,7 +597,7 @@ private fun TabChip(
         }
         DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
             DropdownMenuItem(
-                text = { Text("Renombrar") },
+                text = { Text("Editar") },
                 onClick = {
                     menuExpanded = false
                     onRename()
@@ -651,6 +683,7 @@ private fun FilterRow(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ItemsList(
     hasTabs: Boolean,
@@ -660,7 +693,9 @@ private fun ItemsList(
     listState: LazyListState,
     onStartDrag: () -> Unit,
     onStopDrag: () -> Unit,
-    onItemClick: (ItemWithTags) -> Unit
+    onItemClick: (ItemWithTags) -> Unit,
+    onItemLongClick: (ItemWithTags) -> Unit,
+    onToggleDone: (ItemWithTags) -> Unit
 ) {
     when {
         !hasTabs -> EmptyState(
@@ -711,15 +746,22 @@ private fun ItemsList(
                             )
                         ) {
                             Row(
-                                modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                Checkbox(
+                                    checked = row.item.done,
+                                    onCheckedChange = { onToggleDone(row) }
+                                )
                                 Column(
                                     Modifier
                                         .weight(1f)
-                                        .clickable { onItemClick(row) }
+                                        .combinedClickable(
+                                            onClick = { onItemClick(row) },
+                                            onLongClick = { onItemLongClick(row) }
+                                        )
                                 ) {
-                                    ItemContent(row)
+                                    ItemContent(row, isDone = row.item.done)
                                 }
                                 val dragModifier = if (filtersActive || sortActive) Modifier
                                 else Modifier.draggableHandle(
@@ -744,8 +786,12 @@ private fun ItemsList(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ItemContent(row: ItemWithTags) {
-    Column(modifier = Modifier.padding(vertical = 4.dp)) {
+private fun ItemContent(row: ItemWithTags, isDone: Boolean) {
+    Column(
+        modifier = Modifier
+            .padding(vertical = 4.dp)
+            .alpha(if (isDone) 0.55f else 1f)
+    ) {
         Text(
             text = row.item.name,
             style = MaterialTheme.typography.headlineSmall,
@@ -856,17 +902,25 @@ private fun ManageTabsSheet(
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        Text(
-                            text = tab.name,
-                            style = MaterialTheme.typography.bodyLarge,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = tab.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            ListType.fromStorage(tab.type)?.let { type ->
+                                Text(
+                                    text = type.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
                         IconButton(onClick = { onRename(tab) }) {
                             Icon(
                                 Icons.Rounded.Edit,
-                                contentDescription = "Renombrar pestaña",
+                                contentDescription = "Editar pestaña",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
@@ -991,30 +1045,86 @@ private fun ItemEditorDialog(
 }
 
 @Composable
-private fun TextEntryDialog(
+private fun TabEditorDialog(
     title: String,
-    label: String,
-    initialValue: String = "",
+    initialName: String = "",
+    initialType: ListType? = null,
     onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
+    onConfirm: (String, ListType?) -> Unit
 ) {
-    var value by rememberSaveable { mutableStateOf(initialValue) }
+    var name by rememberSaveable { mutableStateOf(initialName) }
+    var selectedType by remember { mutableStateOf(initialType) }
+    var typeMenuExpanded by remember { mutableStateOf(false) }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            OutlinedTextField(
-                value = value,
-                onValueChange = { value = it },
-                label = { Text(label) },
-                singleLine = true,
-                isError = value.isBlank()
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Nombre de la pestaña") },
+                    singleLine = true,
+                    isError = name.isBlank()
+                )
+                Box {
+                    OutlinedButton(
+                        onClick = { typeMenuExpanded = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = selectedType?.label ?: "Sin tipo",
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
+                    }
+                    DropdownMenu(
+                        expanded = typeMenuExpanded,
+                        onDismissRequest = { typeMenuExpanded = false }
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Sin tipo") },
+                            onClick = {
+                                selectedType = null
+                                typeMenuExpanded = false
+                            }
+                        )
+                        ListType.entries.forEach { type ->
+                            DropdownMenuItem(
+                                text = { Text(type.label) },
+                                onClick = {
+                                    selectedType = type
+                                    typeMenuExpanded = false
+                                },
+                                trailingIcon = if (selectedType == type) {
+                                    {
+                                        Icon(
+                                            Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                } else {
+                                    null
+                                }
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = selectedType?.let {
+                        "Al tocar un ítem se buscará en ${it.label}; mantené presionado para editar"
+                    } ?: "Sin tipo: tocar un ítem lo edita",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         },
         confirmButton = {
             TextButton(
-                enabled = value.isNotBlank(),
-                onClick = { onConfirm(value.trim()) }
+                enabled = name.isNotBlank(),
+                onClick = { onConfirm(name.trim(), selectedType) }
             ) { Text("Aceptar") }
         },
         dismissButton = {

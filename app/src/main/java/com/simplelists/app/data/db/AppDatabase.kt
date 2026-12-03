@@ -5,12 +5,14 @@ import android.net.Uri
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Database(
     entities = [TabEntity::class, ItemEntity::class, TagEntity::class, ItemTagCrossRef::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -20,6 +22,13 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         const val DB_NAME = "simplelists.db"
+
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE tabs ADD COLUMN type TEXT")
+                db.execSQL("ALTER TABLE items ADD COLUMN done INTEGER NOT NULL DEFAULT 0")
+            }
+        }
     }
 }
 
@@ -34,7 +43,10 @@ object DbProvider {
                 context.applicationContext,
                 AppDatabase::class.java,
                 AppDatabase.DB_NAME
-            ).build().also { instance = it }
+            )
+                .addMigrations(AppDatabase.MIGRATION_1_2)
+                .build()
+                .also { instance = it }
         }
 
     fun close() {

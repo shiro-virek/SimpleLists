@@ -1,5 +1,6 @@
 package com.simplelists.app.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -9,7 +10,8 @@ import androidx.room.PrimaryKey
 data class TabEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
-    val position: Int
+    val position: Int,
+    val type: String? = null
 )
 
 @Entity(
@@ -30,7 +32,8 @@ data class ItemEntity(
     val name: String,
     val description: String,
     val createdAt: Long,
-    val position: Int
+    val position: Int,
+    @ColumnInfo(defaultValue = "0") val done: Boolean = false
 )
 
 @Entity(tableName = "tags", indices = [Index(value = ["name"], unique = true)])
