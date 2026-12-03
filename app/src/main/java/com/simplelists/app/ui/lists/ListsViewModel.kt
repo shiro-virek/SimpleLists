@@ -7,6 +7,7 @@ import androidx.room.withTransaction
 import com.simplelists.app.data.db.DbProvider
 import com.simplelists.app.data.db.ItemEntity
 import com.simplelists.app.data.db.ItemWithTags
+import com.simplelists.app.data.db.ListTypeEntity
 import com.simplelists.app.data.db.TabEntity
 import com.simplelists.app.data.db.TagEntity
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -72,6 +73,9 @@ class ListsViewModel(app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val allTags: StateFlow<List<TagEntity>> = db.tagDao().observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val listTypes: StateFlow<List<ListTypeEntity>> = db.listTypeDao().observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val selectedTabId = MutableStateFlow<Long?>(null)
@@ -187,7 +191,7 @@ class ListsViewModel(app: Application) : AndroidViewModel(app) {
         searchQuery.value = ""
     }
 
-    fun addTab(name: String, type: ListType?) = viewModelScope.launch {
+    fun addTab(name: String, type: ListTypeEntity?) = viewModelScope.launch {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return@launch
         val position = db.tabDao().nextPosition() ?: 0
@@ -199,7 +203,7 @@ class ListsViewModel(app: Application) : AndroidViewModel(app) {
         searchQuery.value = ""
     }
 
-    fun updateTab(tab: TabEntity, newName: String, type: ListType?) = viewModelScope.launch {
+    fun updateTab(tab: TabEntity, newName: String, type: ListTypeEntity?) = viewModelScope.launch {
         val trimmed = newName.trim()
         if (trimmed.isEmpty()) return@launch
         db.tabDao().update(tab.copy(name = trimmed, type = type?.name))

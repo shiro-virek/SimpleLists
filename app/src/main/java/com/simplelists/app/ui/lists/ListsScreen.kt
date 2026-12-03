@@ -3,6 +3,8 @@ package com.simplelists.app.ui.lists
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -90,6 +92,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.simplelists.app.R
 import com.simplelists.app.data.db.ItemWithTags
+import com.simplelists.app.data.db.ListTypeEntity
 import com.simplelists.app.data.db.TabEntity
 import com.simplelists.app.data.db.TagEntity
 import kotlinx.coroutines.launch
@@ -143,15 +146,14 @@ private fun readClipboardText(context: Context): String {
     return clip.getItemAt(0).coerceToText(context).toString()
 }
 
-private fun openSearch(context: Context, type: ListType, query: String): Boolean {
-    type.searchIntents(query).forEach { intent ->
-        try {
-            context.startActivity(intent)
-            return true
-        } catch (_: Exception) {
-        }
+private fun openSearch(context: Context, type: ListTypeEntity, query: String): Boolean {
+    val url = type.searchUrl.replace("{query}", Uri.encode(query), ignoreCase = true)
+    return try {
+        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        true
+    } catch (_: Exception) {
+        false
     }
-    return false
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -160,6 +162,7 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
     val vm: ListsViewModel = viewModel(key = "lists_$dbEpoch")
     val tabs by vm.tabs.collectAsStateWithLifecycle()
     val allTags by vm.allTags.collectAsStateWithLifecycle()
+    val listTypes by vm.listTypes.collectAsStateWithLifecycle()
     val items by vm.items.collectAsStateWithLifecycle()
     val selectedTabId by vm.selectedTabId.collectAsStateWithLifecycle()
     val filterTags by vm.selectedFilterTags.collectAsStateWithLifecycle()
@@ -217,7 +220,9 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
     val filtersActive = filterTags.isNotEmpty() || searchQuery.isNotBlank()
     val sortActive = sortMode != ListSort.None
     val selectedTab = tabs.firstOrNull { it.id == selectedTabId }
-    val selectedType = ListType.fromStorage(selectedTab?.type)
+    val selectedType = selectedTab?.type?.let { name ->
+        listTypes.firstOrNull { it.name.equals(name, ignoreCase = true) }
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -351,7 +356,7 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
 
             selectedType?.let { type ->
                 Text(
-                    text = "Tipo: ${type.label} · tocá un ítem para buscar, mantené presionado para editar",
+                    text = "Tipo: ${type.name} · tocá un ítem para buscar, mantené presionado para editar",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp)
@@ -406,7 +411,7 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
                     if (selectedType == null) {
                         editingItem = row
                     } else if (!openSearch(context, selectedType, row.item.name)) {
-                        vm.showMessage("No se pudo abrir la búsqueda en ${selectedType.label}")
+                        vm.showMessage("No se pudo abrir la búsqueda en ${selectedType.name}")
                     }
                 },
                 onItemLongClick = { editingItem = it },
@@ -418,6 +423,7 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
     if (showAddTabDialog) {
         TabEditorDialog(
             title = "Nueva pestaña",
+            types = listTypes,
             onDismiss = { showAddTabDialog = false },
             onConfirm = { name, type ->
                 vm.addTab(name, type)
@@ -430,7 +436,10 @@ fun ListsScreen(dbEpoch: Int, onOpenSettings: () -> Unit) {
         TabEditorDialog(
             title = "Editar pestaña",
             initialName = tab.name,
-            initialType = ListType.fromStorage(tab.type),
+            initialType = tab.type?.let { name ->
+                listTypes.firstOrNull { it.name.equals(name, ignoreCase = true) }
+            },
+            types = listTypes,
             onDismiss = { renameTabTarget = null },
             onConfirm = { name, type ->
                 vm.updateTab(tab, name, type)
@@ -909,9 +918,9 @@ private fun ManageTabsSheet(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            ListType.fromStorage(tab.type)?.let { type ->
+                            tab.type?.let { typeName ->
                                 Text(
-                                    text = type.label,
+                                    text = typeName,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -1047,10 +1056,11 @@ private fun ItemEditorDialog(
 @Composable
 private fun TabEditorDialog(
     title: String,
+    types: List<ListTypeEntity>,
     initialName: String = "",
-    initialType: ListType? = null,
+    initialType: ListTypeEntity? = null,
     onDismiss: () -> Unit,
-    onConfirm: (String, ListType?) -> Unit
+    onConfirm: (String, ListTypeEntity?) -> Unit
 ) {
     var name by rememberSaveable { mutableStateOf(initialName) }
     var selectedType by remember { mutableStateOf(initialType) }
@@ -1074,7 +1084,7 @@ private fun TabEditorDialog(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = selectedType?.label ?: "Sin tipo",
+                            text = selectedType?.name ?: "Sin tipo",
                             modifier = Modifier.weight(1f)
                         )
                         Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
@@ -1090,14 +1100,14 @@ private fun TabEditorDialog(
                                 typeMenuExpanded = false
                             }
                         )
-                        ListType.entries.forEach { type ->
+                        types.forEach { type ->
                             DropdownMenuItem(
-                                text = { Text(type.label) },
+                                text = { Text(type.name) },
                                 onClick = {
                                     selectedType = type
                                     typeMenuExpanded = false
                                 },
-                                trailingIcon = if (selectedType == type) {
+                                trailingIcon = if (selectedType?.id == type.id) {
                                     {
                                         Icon(
                                             Icons.Rounded.Check,
@@ -1114,7 +1124,7 @@ private fun TabEditorDialog(
                 }
                 Text(
                     text = selectedType?.let {
-                        "Al tocar un ítem se buscará en ${it.label}; mantené presionado para editar"
+                        "Al tocar un ítem se buscará en ${it.name}; mantené presionado para editar"
                     } ?: "Sin tipo: tocar un ítem lo edita",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

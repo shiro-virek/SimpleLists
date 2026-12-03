@@ -3,7 +3,9 @@ package com.simplelists.app.ui.settings
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.room.withTransaction
 import com.simplelists.app.data.db.DbProvider
+import com.simplelists.app.data.db.ListTypeEntity
 import com.simplelists.app.data.db.TagEntity
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -11,11 +13,18 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+private fun isValidSearchUrl(url: String): Boolean =
+    url.contains("{query}", ignoreCase = true) &&
+        (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true))
+
 class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     private val db = DbProvider.get(app)
 
     val tags: StateFlow<List<TagEntity>> = db.tagDao().observeAll()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val listTypes: StateFlow<List<ListTypeEntity>> = db.listTypeDao().observeAll()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _message = MutableStateFlow<String?>(null)
@@ -44,6 +53,65 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteTag(tag: TagEntity) = viewModelScope.launch {
         db.tagDao().delete(tag)
         _message.value = "Etiqueta \"${tag.name}\" eliminada"
+    }
+
+    fun addListType(name: String, description: String, searchUrl: String) = viewModelScope.launch {
+        val trimmedName = name.trim()
+        val trimmedUrl = searchUrl.trim()
+        if (trimmedName.isEmpty() || !isValidSearchUrl(trimmedUrl)) {
+            _message.value = "Nombre y URL de búsqueda válidos son obligatorios"
+            return@launch
+        }
+        if (db.listTypeDao().findByName(trimmedName) != null) {
+            _message.value = "Ya existe un tipo de lista con ese nombre"
+            return@launch
+        }
+        db.listTypeDao().insert(
+            ListTypeEntity(
+                name = trimmedName,
+                description = description.trim(),
+                searchUrl = trimmedUrl
+            )
+        )
+    }
+
+    fun updateListType(
+        type: ListTypeEntity,
+        newName: String,
+        newDescription: String,
+        newSearchUrl: String
+    ) = viewModelScope.launch {
+        val trimmedName = newName.trim()
+        val trimmedUrl = newSearchUrl.trim()
+        if (trimmedName.isEmpty() || !isValidSearchUrl(trimmedUrl)) {
+            _message.value = "Nombre y URL de búsqueda válidos son obligatorios"
+            return@launch
+        }
+        val existing = db.listTypeDao().findByName(trimmedName)
+        if (existing != null && existing.id != type.id) {
+            _message.value = "Ya existe un tipo de lista con ese nombre"
+            return@launch
+        }
+        db.withTransaction {
+            db.listTypeDao().update(
+                type.copy(
+                    name = trimmedName,
+                    description = newDescription.trim(),
+                    searchUrl = trimmedUrl
+                )
+            )
+            if (trimmedName != type.name) {
+                db.tabDao().renameType(type.name, trimmedName)
+            }
+        }
+    }
+
+    fun deleteListType(type: ListTypeEntity) = viewModelScope.launch {
+        db.withTransaction {
+            db.tabDao().clearType(type.name)
+            db.listTypeDao().delete(type)
+        }
+        _message.value = "Tipo de lista \"${type.name}\" eliminado"
     }
 
     fun consumeMessage() {

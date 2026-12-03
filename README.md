@@ -5,7 +5,7 @@ Android app for managing tabbed lists: each tab is an independent list of items 
 ## Features
 
 - 🗂️ **Unlimited tabs** — add, edit, delete, and drag-to-reorder tabs (long-press for actions, ✎ button to reorder)
-- 🎯 **Optional list type** — assign Música, General, Youtuber, Libro, Película, Serie, Anime, Manga, Actor/actress, Knowledge, or Compra; tap an item to search it in the matching app/site, long-press to edit
+- 🎯 **Editable list types** — manage types from Settings with a name, description, and search URL template (`{query}`); defaults include Música, General, Youtuber, Libro, Película, Serie, Anime, Manga, Actor/actress, Knowledge, and Compra; tap an item to search it, long-press to edit
 - ✅ **TODO-style completion** — every item starts pending with a checkbox; completed items are dimmed so pending work stands out
 - 📝 **Items with a large title**, description, creation date, and tags
 - 🔍 **Search** inside the current tab, by name or description (combines with the tag filters)
@@ -51,6 +51,7 @@ app/src/main/java/com/simplelists/app/
 
 - `tabs` → main lists, with an optional external-search type
 - `items` → belong to a tab (cascade delete), keep an internal position field and a pending/completed flag
+- `list_types` → editable search destinations with name, description, and URL template
 - `tags` → defined globally, unique by name
 - `item_tags` → N:M relation between items and tags
 

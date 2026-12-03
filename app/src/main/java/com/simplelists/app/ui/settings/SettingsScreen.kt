@@ -19,6 +19,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -45,10 +46,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.simplelists.app.data.db.DbProvider
+import com.simplelists.app.data.db.ListTypeEntity
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -61,6 +64,7 @@ fun SettingsScreen(
 ) {
     val vm: SettingsViewModel = viewModel(key = "settings_$dbEpoch")
     val tags by vm.tags.collectAsStateWithLifecycle()
+    val listTypes by vm.listTypes.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
@@ -70,6 +74,9 @@ fun SettingsScreen(
     var newTagName by remember { mutableStateOf("") }
     var renameTarget by remember { mutableStateOf<com.simplelists.app.data.db.TagEntity?>(null) }
     var deleteTarget by remember { mutableStateOf<com.simplelists.app.data.db.TagEntity?>(null) }
+    var showAddTypeDialog by remember { mutableStateOf(false) }
+    var editTypeTarget by remember { mutableStateOf<ListTypeEntity?>(null) }
+    var deleteTypeTarget by remember { mutableStateOf<ListTypeEntity?>(null) }
     var pendingImportUri by remember { mutableStateOf<Uri?>(null) }
     var busy by remember { mutableStateOf(false) }
 
@@ -214,6 +221,83 @@ fun SettingsScreen(
                 }
             }
 
+            item(key = "types_header") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "Tipos de lista",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            "Definen el destino de búsqueda de cada pestaña. Usá {query} donde va el nombre del ítem.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Button(
+                        onClick = { showAddTypeDialog = true },
+                        modifier = Modifier.padding(start = 8.dp)
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Agregar tipo")
+                        Text("Nuevo", modifier = Modifier.padding(start = 6.dp))
+                    }
+                }
+            }
+
+            if (listTypes.isEmpty()) {
+                item(key = "types_empty") {
+                    Text(
+                        "No hay tipos de lista definidos.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            items(listTypes, key = { it.id }) { type ->
+                Card(Modifier.fillMaxWidth()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp)
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(type.name, style = MaterialTheme.typography.bodyLarge)
+                            if (type.description.isNotBlank()) {
+                                Text(
+                                    type.description,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(
+                                type.searchUrl,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(onClick = { editTypeTarget = type }) {
+                            Icon(
+                                Icons.Rounded.Edit,
+                                contentDescription = "Editar tipo de lista",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(onClick = { deleteTypeTarget = type }) {
+                            Icon(
+                                Icons.Rounded.Delete,
+                                contentDescription = "Eliminar tipo de lista",
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        }
+                    }
+                }
+            }
+
             item(key = "backup_header") {
                 Text(
                     "Copia de seguridad",
@@ -281,6 +365,110 @@ fun SettingsScreen(
             }
         )
     }
+
+    if (showAddTypeDialog) {
+        ListTypeEditorDialog(
+            title = "Nuevo tipo de lista",
+            onDismiss = { showAddTypeDialog = false },
+            onConfirm = { name, description, searchUrl ->
+                vm.addListType(name, description, searchUrl)
+                showAddTypeDialog = false
+            }
+        )
+    }
+
+    editTypeTarget?.let { type ->
+        ListTypeEditorDialog(
+            title = "Editar tipo de lista",
+            initialType = type,
+            onDismiss = { editTypeTarget = null },
+            onConfirm = { name, description, searchUrl ->
+                vm.updateListType(type, name, description, searchUrl)
+                editTypeTarget = null
+            }
+        )
+    }
+
+    deleteTypeTarget?.let { type ->
+        AlertDialog(
+            onDismissRequest = { deleteTypeTarget = null },
+            title = { Text("Eliminar tipo de lista") },
+            text = {
+                Text(
+                    "Las pestañas que usan \"${type.name}\" quedarán sin tipo. " +
+                        "Los ítems no se eliminan."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.deleteListType(type)
+                    deleteTypeTarget = null
+                }) { Text("Eliminar", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteTypeTarget = null }) { Text("Cancelar") }
+            }
+        )
+    }
+}
+
+private fun isValidSearchUrl(url: String): Boolean =
+    url.contains("{query}", ignoreCase = true) &&
+        (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true))
+
+@Composable
+private fun ListTypeEditorDialog(
+    title: String,
+    initialType: ListTypeEntity? = null,
+    onDismiss: () -> Unit,
+    onConfirm: (String, String, String) -> Unit
+) {
+    var name by remember { mutableStateOf(initialType?.name ?: "") }
+    var description by remember { mutableStateOf(initialType?.description ?: "") }
+    var searchUrl by remember { mutableStateOf(initialType?.searchUrl ?: "") }
+    val urlValid = isValidSearchUrl(searchUrl.trim())
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Nombre") },
+                    singleLine = true,
+                    isError = name.isBlank()
+                )
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Descripción (opcional)") },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = searchUrl,
+                    onValueChange = { searchUrl = it },
+                    label = { Text("URL de búsqueda") },
+                    minLines = 2,
+                    maxLines = 4,
+                    isError = searchUrl.isNotBlank() && !urlValid,
+                    supportingText = {
+                        Text("Usá {query} donde debe ir el nombre del ítem")
+                    }
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = name.isNotBlank() && urlValid,
+                onClick = { onConfirm(name.trim(), description.trim(), searchUrl.trim()) }
+            ) { Text("Aceptar") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancelar") }
+        }
+    )
 }
 
 @Composable

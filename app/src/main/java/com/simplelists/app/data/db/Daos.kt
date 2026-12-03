@@ -59,6 +59,12 @@ interface TabDao {
 
     @Query("UPDATE tabs SET position = :position WHERE id = :id")
     suspend fun updatePosition(id: Long, position: Int)
+
+    @Query("UPDATE tabs SET type = :newName WHERE type = :oldName")
+    suspend fun renameType(oldName: String, newName: String)
+
+    @Query("UPDATE tabs SET type = NULL WHERE type = :name")
+    suspend fun clearType(name: String)
 }
 
 @Dao
@@ -126,4 +132,23 @@ interface TagDao {
 
     @Delete
     suspend fun delete(tag: TagEntity)
+}
+
+@Dao
+interface ListTypeDao {
+
+    @Query("SELECT * FROM list_types ORDER BY name COLLATE NOCASE")
+    fun observeAll(): Flow<List<ListTypeEntity>>
+
+    @Query("SELECT * FROM list_types WHERE name = :name COLLATE NOCASE LIMIT 1")
+    suspend fun findByName(name: String): ListTypeEntity?
+
+    @Insert
+    suspend fun insert(type: ListTypeEntity): Long
+
+    @Update
+    suspend fun update(type: ListTypeEntity)
+
+    @Delete
+    suspend fun delete(type: ListTypeEntity)
 }
